@@ -3,36 +3,36 @@ import { calcSpeed, lsGet, lsSet } from './utils';
 
 // Fallback chain — tried in order until one succeeds
 const ISS_ENDPOINTS = [
-  // Primary: HTTPS, CORS, returns velocity natively
+  // Primary: Vercel serverless proxy (no CORS/rate-limit in production)
+  async () => {
+    const r = await fetch('/api/iss');
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    return { lat: parseFloat(j.latitude), lon: parseFloat(j.longitude), ts: j.timestamp * 1000, speed: parseFloat(j.velocity) };
+  },
+  // Fallback for local dev: direct HTTPS
   async () => {
     const r = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     return { lat: parseFloat(j.latitude), lon: parseFloat(j.longitude), ts: j.timestamp * 1000, speed: parseFloat(j.velocity) };
   },
-  // Fallback 1: open-notify via HTTPS CORS proxy
+  // Last resort: CORS proxy for open-notify
   async () => {
     const r = await fetch('https://corsproxy.io/?url=http://api.open-notify.org/iss-now.json');
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     return { lat: parseFloat(j.iss_position.latitude), lon: parseFloat(j.iss_position.longitude), ts: j.timestamp * 1000, speed: null };
   },
-  // Fallback 2: allorigins proxy
-  async () => {
-    const r = await fetch('https://api.allorigins.win/get?url=' + encodeURIComponent('http://api.open-notify.org/iss-now.json'));
-    if (!r.ok) throw new Error(r.status);
-    const wrapper = await r.json();
-    const j = JSON.parse(wrapper.contents);
-    return { lat: parseFloat(j.iss_position.latitude), lon: parseFloat(j.iss_position.longitude), ts: j.timestamp * 1000, speed: null };
-  },
 ];
 
 const MAX_POSITIONS = 15;
 const MAX_SPEEDS = 30;
-const POLL_MS = 15000; // 15 seconds — only ONE hook instance now, no rate-limit risk
+const POLL_MS = 15000;
 const ASTROS_URLS = [
-  'https://api.open-notify.org/astros.json',
-  'https://corsproxy.io/?url=http://api.open-notify.org/astros.json',
+  '/api/astros',                                                        // Vercel proxy
+  'https://api.open-notify.org/astros.json',                            // Direct
+  'https://corsproxy.io/?url=http://api.open-notify.org/astros.json',  // CORS proxy
 ];
 
 export function useISS() {
